@@ -1,9 +1,9 @@
-import {Inject, Injectable} from '@angular/core';
+import {Inject, Injectable, Optional} from '@angular/core';
 import {ValidatorFn, Validators} from "@angular/forms";
 import {NgxMatField} from "../models/ngx-mat-field.model";
 import {NgxMatFormSchema} from "../models/ngx-mat-form-schema.model";
 import {NgxFieldTypes} from "../enums/ngx-mat-field-types.enum";
-import {Observable} from "rxjs";
+import {Observable, throwError} from "rxjs";
 import {HttpClient, HttpParams} from "@angular/common/http";
 import {CONFIG} from "../injection-token/config-token";
 import {NgxMatFormConfig} from "../models/ngx-mat-form-config.model";
@@ -12,11 +12,13 @@ import {NgxMatFormConfig} from "../models/ngx-mat-form-config.model";
   providedIn: 'root'
 })
 export class NgxMatFormService {
+  private config: NgxMatFormConfig;
 
   constructor(
-    private http: HttpClient,
-    @Inject(CONFIG) private config: NgxMatFormConfig,
+    @Optional() private http: HttpClient | null,
+    @Optional() @Inject(CONFIG) config: NgxMatFormConfig | null,
   ) {
+    this.config = config ?? new NgxMatFormConfig();
   }
 
   /**
@@ -119,27 +121,49 @@ export class NgxMatFormService {
     if (this.config.debug) {
       console.warn(`[${ngxMatForm.name}]: Storing '${JSON.stringify(formValues)}' in the session storage`);
     }
-    sessionStorage.setItem(ngxMatForm.storeKey || ngxMatForm.id, JSON.stringify(formValues));
+    const storage = this.getStorage();
+    if (!storage) return;
+    try {
+      storage.setItem(ngxMatForm.storeKey || ngxMatForm.id, JSON.stringify(formValues));
+    } catch (error) {
+      if (this.config.debug) {
+        console.warn(`[${ngxMatForm.name}]: Could not store the form values.`, error);
+      }
+    }
   }
 
   restore(ngxMatForm: NgxMatFormSchema): any | null {
     const storageKey = ngxMatForm.storeKey || ngxMatForm.id;
+    const storage = this.getStorage();
+    if (!storage) return null;
     try {
-      const storedValue: string | null = sessionStorage.getItem(storageKey);
+      const storedValue: string | null = storage.getItem(storageKey);
       if (this.config.debug) {
         console.warn(`[${ngxMatForm.name}]: Restore '${storageKey}' values from the session storage`);
       }
-      return storedValue ? JSON.parse(storedValue) : null;
+      return storedValue ? this.reviveDates(ngxMatForm, JSON.parse(storedValue)) : null;
     } catch (error) {
       return null;
     }
   }
 
   clearStorageValues(ngxMatForm: NgxMatFormSchema): void {
-    sessionStorage.removeItem(ngxMatForm.storeKey || ngxMatForm.id);
+    try {
+      this.getStorage()?.removeItem(ngxMatForm.storeKey || ngxMatForm.id);
+    } catch (error) {
+      if (this.config.debug) {
+        console.warn(`[${ngxMatForm.name}]: Could not clear the stored form values.`, error);
+      }
+    }
   }
 
   retrieveData(url: string, values?: Record<string, any>): Observable<any> {
+    if (!this.http) {
+      return throwError(() => new Error(
+        'NgxMatForm: HttpClient is required to retrieve remote options. ' +
+        'Add provideHttpClient() to your application providers.'
+      ));
+    }
     const params = values
       ? Object.entries(values).reduce((httpParams, [key, value]) =>
         httpParams.append(key, String(value ?? '')), new HttpParams())
@@ -149,5 +173,41 @@ export class NgxMatFormService {
       console.warn(`Params:`, params.toString());
     }
     return this.http.get<any>(url, {params});
+  }
+
+  private getStorage(): Storage | null {
+    try {
+      return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * JSON serializes dates as ISO strings. Rebuild them for date fields so the
+   * restored form keeps the same value types that it emits before a reload.
+   */
+  private reviveDates(ngxMatForm: NgxMatFormSchema, values: any): any {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return values;
+
+    const restoredValues = {...values};
+    (ngxMatForm.fields ?? []).forEach(field => {
+      if (field.type === NgxFieldTypes.Date || field.type === NgxFieldTypes.Time) {
+        restoredValues[field.name] = this.reviveDate(restoredValues[field.name]);
+      } else if (field.type === NgxFieldTypes.DateRange) {
+        [field.name + '-start', field.name + '-end'].forEach(key => {
+          if (key in restoredValues) {
+            restoredValues[key] = this.reviveDate(restoredValues[key]);
+          }
+        });
+      }
+    });
+    return restoredValues;
+  }
+
+  private reviveDate(value: any): any {
+    if (typeof value !== 'string') return value;
+    const date = new Date(value);
+    return isNaN(date.getTime()) ? value : date;
   }
 }

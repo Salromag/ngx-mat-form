@@ -6,6 +6,20 @@ You can render forms dynamically by passing a schema that defines the fields, th
 
 ---
 
+## Changes in 6.1.0
+
+This minor release focuses on robustness. The schema format, component selectors and event payloads are unchanged.
+
+- `NgxMatFormModule` can now be imported without `forRoot()`: `NgxMatFormService` falls back to the default config and no longer requires `HttpClient` unless remote options are used.
+- The components are standalone. Use the new `provideNgxMatForm(config)` helper (or `NgxMatFormModule.forRoot(config)`) to configure the library. Both helpers register `provideHttpClient()` and `provideNativeDateAdapter()` by default; set `provideHttpClient: false` and/or `provideNativeDateAdapter: false` to use your application's own setup.
+- `submit()` now marks all controls as touched and does not emit or persist invalid forms.
+- `clear()` also removes the values stored in session storage.
+- Validation messages are shown for every field type (checkbox, radio, date, date range, time and autocomplete included). The `min`/`max` messages now use `>=`/`<=` wording.
+- Session storage access is SSR-safe and storage failures are handled. Dates restored for `date`, `time` and `daterange` fields are converted back to `Date` instances.
+- If you import `NgxMatFormModule` directly, provide `provideHttpClient()` (remote autocomplete) and `provideNativeDateAdapter()` (date/time fields) yourself.
+
+See the [CHANGELOG](https://github.com/Salromag/ngx-mat-dynamic-form/blob/main/CHANGELOG.md) for the full list.
+
 ## Changes in 6.0.0 and migration
 
 The schema format, component selectors, event names, and runtime event payloads are preserved.
@@ -44,6 +58,7 @@ Run `npm run test:regression` from the repository root to build the library and 
 
 | NgxMatForm Version | Angular Version | Angular Material Version | Node Version |
 |--------------------|-----------------|--------------------------|--------------|
+| `6.1.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `6.0.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `5.0.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `4.1.0`            | `21.x`          | `20.x`                   | `22.x`       |
@@ -60,6 +75,48 @@ Install the library from npm:
 
 ```bash
 npm install ngx-mat-form
+```
+
+### Standalone (recommended)
+
+Register the library in your application config:
+
+```typescript
+import { bootstrapApplication } from '@angular/platform-browser';
+import { provideNgxMatForm } from 'ngx-mat-form';
+import { AppComponent } from './app/app.component';
+
+bootstrapApplication(AppComponent, {
+  providers: [
+    provideNgxMatForm({ debug: true, locale: 'en-GB' })
+  ]
+});
+```
+
+Import `NgxMatFormComponent` where you use it:
+
+```typescript
+import { Component } from '@angular/core';
+import { NgxMatFormComponent, NgxMatFormSchema } from 'ngx-mat-form';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [NgxMatFormComponent],
+  template: `
+    <ngx-mat-form
+      [ngxMatFormSchema]="schema"
+      (onSubmit)="handleSubmit($event)">
+    </ngx-mat-form>
+  `
+})
+export class AppComponent {
+  schema: NgxMatFormSchema = mySchema;
+
+  handleSubmit(values: Record<string, any>): void {
+    console.log(values);
+  }
+}
 ```
 
 ### With NgModule
@@ -116,6 +173,8 @@ The module accepts configuration options for debugging and locale settings.
 |-----------|------|-------------|----------|
 | `debug` | `boolean` | Enables internal logging | `true` |
 | `locale` | `string` | Sets locale for dates and numbers | `'en-GB'` |
+| `provideHttpClient` | `boolean` | Registers `provideHttpClient()` from `forRoot()`/`provideNgxMatForm()` (default `true`). Disable it to keep your app's own `HttpClient` setup. | `false` |
+| `provideNativeDateAdapter` | `boolean` | Registers `provideNativeDateAdapter()` from `forRoot()`/`provideNgxMatForm()` (default `true`). Disable it to use a custom date adapter. | `false` |
 
 ---
 

@@ -14,7 +14,7 @@ const rule = (validator, value) => [{validator, value}];
 const values = component => firstValueFrom(component.field.filteredOptions);
 
 function form(fields) {
-  const component = new NgxMatFormComponent(new FormBuilder(), service, {});
+  const component = new NgxMatFormComponent(new FormBuilder(), service);
   component.ngxMatFormSchema = {fields};
   component.ngOnInit();
   return component;
@@ -26,6 +26,25 @@ function autocomplete(field = {}, remoteService = service) {
   component.formGroup = new FormGroup({friend: new FormControl(null)});
   component.ngOnInit();
   return component;
+}
+
+function mockSessionStorage() {
+  const values = new Map();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  const storage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key)
+  };
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: storage, configurable: true, writable: true
+  });
+  return {
+    values,
+    restore: () => previous
+      ? Object.defineProperty(globalThis, 'sessionStorage', previous)
+      : delete globalThis.sessionStorage
+  };
 }
 
 const remoteConfig = {
@@ -198,4 +217,118 @@ test('synchronous retrieval respects the initial value and tolerates HTTP errors
   });
   assert.deepEqual(await values(failed), []);
   failed.ngOnDestroy();
+});
+
+test('invalid forms are not submitted and submit marks their controls as touched', () => {
+  const storage = mockSessionStorage();
+  try {
+    const component = form([{name: 'email', type: 'text', validators: required}]);
+    component.ngxMatFormSchema.restoreForm = true;
+    component.ngxMatFormSchema.storeKey = 'invalid-submit';
+    let submissions = 0;
+    component.onSubmit.subscribe(() => submissions++);
+    component.form.get('email').setValue('alice@example.com');
+    component.form.get('email').setValue(null);
+    component.submit();
+    assert.equal(submissions, 0);
+    assert.equal(component.form.get('email').touched, true);
+    assert.equal(component.form.valid, false);
+    assert.equal(storage.values.has('invalid-submit'), false);
+    component.ngOnDestroy();
+  } finally {
+    storage.restore();
+  }
+});
+
+test('submit stores valid values and clear removes persisted values', () => {
+  const storage = mockSessionStorage();
+  try {
+    const component = form([{name: 'name', type: 'text'}]);
+    component.ngxMatFormSchema.restoreForm = true;
+    component.ngxMatFormSchema.storeKey = 'ngx-mat-form-test';
+    let submissions = 0;
+    component.onSubmit.subscribe(() => submissions++);
+    component.submit();
+    assert.equal(submissions, 1);
+    assert.deepEqual(JSON.parse(storage.values.get('ngx-mat-form-test')), {name: null});
+    component.form.get('name').setValue('Alice');
+    component.form.get('name').setValue(null);
+    component.clear();
+    assert.equal(storage.values.has('ngx-mat-form-test'), false);
+    assert.deepEqual(component.form.value, {name: null});
+    component.ngOnDestroy();
+  } finally {
+    storage.restore();
+  }
+});
+
+test('restoring form values rebuilds Date instances for date, time and date ranges', () => {
+  const storage = mockSessionStorage();
+  try {
+    storage.values.set('dates', JSON.stringify({
+      day: '2026-01-02T00:00:00.000Z',
+      alarm: '2026-01-02T09:30:00.000Z',
+      period: null,
+      'period-start': '2026-01-01T00:00:00.000Z',
+      'period-end': '2026-01-31T00:00:00.000Z'
+    }));
+    const restored = service.restore({
+      id: 'dates-form', storeKey: 'dates',
+      fields: [{name: 'day', type: 'date'}, {name: 'alarm', type: 'time'}, {name: 'period', type: 'daterange'}]
+    });
+    assert.ok(restored.day instanceof Date);
+    assert.ok(restored.alarm instanceof Date);
+    assert.ok(restored['period-start'] instanceof Date);
+    assert.ok(restored['period-end'] instanceof Date);
+    assert.equal(restored.period, null);
+    assert.equal(restored.day.toISOString(), '2026-01-02T00:00:00.000Z');
+  } finally {
+    storage.restore();
+  }
+});
+
+test('storage helpers do not fail when sessionStorage is unavailable', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', {value: undefined, configurable: true, writable: true});
+  try {
+    const schema = {id: 'no-storage', storeKey: 'no-storage', fields: []};
+    assert.doesNotThrow(() => service.store(schema, {name: 'Alice'}));
+    assert.equal(service.restore(schema), null);
+    assert.doesNotThrow(() => service.clearStorageValues(schema));
+  } finally {
+    previous
+      ? Object.defineProperty(globalThis, 'sessionStorage', previous)
+      : delete globalThis.sessionStorage;
+  }
+});
+
+test('remote retrieval without HttpClient returns a descriptive error', async () => {
+  const withoutHttp = new NgxMatFormService(null, null);
+  await assert.rejects(firstValueFrom(withoutHttp.retrieveData('/api/friends')), /HttpClient.*provideHttpClient/);
+});
+
+test('validation messages cover required checkboxes and date ranges', () => {
+  const checkbox = new NgxMatFieldComponent(service);
+  checkbox.field = {name: 'terms', type: 'checkbox', label: 'Terms', validators: required};
+  checkbox.formGroup = new FormGroup({
+    terms: new FormControl(false, service.addFieldValidators(checkbox.field))
+  });
+  checkbox.ngOnInit();
+  assert.deepEqual(checkbox.getErrorMessages(checkbox.field), ['Terms is required.']);
+  checkbox.ngOnDestroy();
+
+  const period = new NgxMatFieldComponent(service);
+  period.field = {name: 'period', type: 'daterange', label: 'Period', validators: required};
+  period.formGroup = new FormGroup({
+    period: new FormControl(null),
+    'period-start': new FormControl(null, Validators.required),
+    'period-end': new FormControl(null, Validators.required)
+  });
+  period.ngOnInit();
+  assert.deepEqual(period.getErrorMessages(period.field), ['Period is required.']);
+  period.formGroup.get('period-start').setValue(new Date(2026, 0, 1));
+  assert.deepEqual(period.getErrorMessages(period.field), ['Period is required.']);
+  period.formGroup.get('period-end').setValue(new Date(2026, 0, 2));
+  assert.deepEqual(period.getErrorMessages(period.field), []);
+  period.ngOnDestroy();
 });

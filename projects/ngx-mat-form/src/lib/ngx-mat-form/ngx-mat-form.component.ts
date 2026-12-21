@@ -1,15 +1,16 @@
-import {Component, EventEmitter, Inject, Input, DoCheck, OnDestroy, OnInit, Output} from '@angular/core';
+import {Component, EventEmitter, Input, DoCheck, OnDestroy, OnInit, Output} from '@angular/core';
+import {CommonModule} from '@angular/common';
 import {NgxFieldTypes, NgxMatField, NgxMatFormSchema, NgxMatFormService} from "../shared";
-import {FormBuilder, FormGroup, ValidatorFn} from "@angular/forms";
-import {NgxMatFormConfig} from "../shared/models/ngx-mat-form-config.model";
+import {FormBuilder, FormGroup, ReactiveFormsModule, ValidatorFn} from "@angular/forms";
 import {Subscription} from "rxjs";
-import {CONFIG} from "../shared/injection-token/config-token";
+import {NgxMatFieldComponent} from "./ngx-mat-field/ngx-mat-field.component";
 
 export type NgxMatFormValue = Record<string, any>;
 
 @Component({
   selector: 'ngx-mat-form',
-  standalone: false,
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule, NgxMatFieldComponent],
   templateUrl: './ngx-mat-form.component.html',
   styleUrls: ['./ngx-mat-form.component.scss']
 })
@@ -26,8 +27,7 @@ export class NgxMatFormComponent implements OnInit, DoCheck, OnDestroy {
 
   constructor(
     private formBuilder: FormBuilder,
-    private ngxMatFormService: NgxMatFormService,
-    @Inject(CONFIG) private config: NgxMatFormConfig,) {
+    private ngxMatFormService: NgxMatFormService) {
   }
 
   ngOnInit() {
@@ -100,6 +100,10 @@ export class NgxMatFormComponent implements OnInit, DoCheck, OnDestroy {
   }
 
   submit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
     if (this.ngxMatFormSchema.restoreForm) {
       this.store();
     }
@@ -108,6 +112,7 @@ export class NgxMatFormComponent implements OnInit, DoCheck, OnDestroy {
 
   clear(): void {
     this.form.reset();
+    this.ngxMatFormService.clearStorageValues(this.ngxMatFormSchema);
     this.onReset.emit(this.form.value);
   }
 

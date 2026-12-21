@@ -4,7 +4,16 @@ mat-form-field {
 
 .ngx-mat-form-section {
   display: flex;
+  flex-wrap: wrap;
   align-content: center;
   align-items: center;
-  height: 54px;
+  min-height: 54px;
+}
+
+.ngx-mat-form-error {
+  width: 100%;
+  color: var(--mat-form-field-error-text-color, #f44336);
+  font-size: 0.75rem;
+  line-height: normal;
+  padding: 0.25rem 1rem 0;
 }

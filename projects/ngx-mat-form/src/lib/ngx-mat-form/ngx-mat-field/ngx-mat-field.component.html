@@ -17,6 +17,9 @@
       @if (field.hint?.right) {
         <mat-hint align="end">{{ field.hint?.right }}</mat-hint>
       }
+      @for (message of getErrorMessages(field); track message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
   }
 
@@ -34,6 +37,9 @@
           }
           @if (field.hint?.right) {
             <mat-hint align="end">{{ field.hint?.right }}</mat-hint>
+          }
+          @for (message of getErrorMessages(field); track message) {
+            <mat-error>{{ message }}</mat-error>
           }
           <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
           <mat-datepicker #picker></mat-datepicker>
@@ -53,6 +59,9 @@
           @if (field.hint?.right) {
             <mat-hint align="end">{{ field.hint?.right }}</mat-hint>
           }
+          @for (message of getErrorMessages(field); track message) {
+            <mat-error>{{ message }}</mat-error>
+          }
           <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
           <mat-date-range-picker #picker></mat-date-range-picker>
         </mat-form-field>
@@ -67,6 +76,9 @@
           }
           @if (field.hint?.right) {
             <mat-hint align="end">{{ field.hint?.right }}</mat-hint>
+          }
+          @for (message of getErrorMessages(field); track message) {
+            <mat-error>{{ message }}</mat-error>
           }
           <mat-timepicker #timePicker />
           <mat-timepicker-toggle [for]="timePicker" matSuffix/>
@@ -93,6 +105,14 @@
             }
           </mat-radio-group>
         }
+      }
+      @if (formGroup.get(field.name)?.invalid &&
+           (formGroup.get(field.name)?.touched || formGroup.get(field.name)?.dirty)) {
+        <div class="ngx-mat-form-error" role="alert">
+          @for (message of getErrorMessages(field); track message) {
+            <div>{{ message }}</div>
+          }
+        </div>
       }
     </section>
     <!-- Mat form fields -->
@@ -126,39 +146,8 @@
       @if (field.hint?.right) {
         <mat-hint align="end">{{ field.hint?.right }}</mat-hint>
       }
-      <!-- Required -->
-      @if (formGroup.get(field.name)?.hasError('required')) {
-        <mat-error>
-          {{ field.label }} is required.
-        </mat-error>
-      }
-      <!-- Pattern -->
-      @if (formGroup.get(field.name)?.hasError('pattern')) {
-        <mat-error>
-          {{ field.label }} does not match the allowed format.
-        </mat-error>
-      }
-      <!-- Characters length -->
-      @if (formGroup.get(field.name)?.hasError('minlength')) {
-        <mat-error>
-          {{ field.label }} must contain at least {{ getValidatorValue(field, 'minLength') }} characters.
-        </mat-error>
-      }
-      @if (formGroup.get(field.name)?.hasError('maxlength')) {
-        <mat-error>
-          {{ field.label }} must not contain more than {{ getValidatorValue(field, 'maxLength') }} characters.
-        </mat-error>
-      }
-      <!-- Number quantity -->
-      @if (formGroup.get(field.name)?.hasError('min')) {
-        <mat-error>
-          {{ field.label }} must be greater than {{ getValidatorValue(field, 'min') }}.
-        </mat-error>
-      }
-      @if (formGroup.get(field.name)?.hasError('max')) {
-        <mat-error>
-          {{ field.label }} must be less than {{ getValidatorValue(field, 'max') }}.
-        </mat-error>
+      @for (message of getErrorMessages(field); track message) {
+        <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
   }

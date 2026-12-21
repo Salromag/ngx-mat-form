@@ -1,6 +1,15 @@
 import {Component, Input, DoCheck, OnDestroy, OnInit} from "@angular/core";
+import {CommonModule} from "@angular/common";
 import {NgxFieldTypes, NgxMatField, NgxMatFormService} from "../../shared";
-import {AbstractControl, FormControl, FormGroup} from "@angular/forms";
+import {AbstractControl, FormControl, FormGroup, ReactiveFormsModule} from "@angular/forms";
+import {MatAutocompleteModule} from "@angular/material/autocomplete";
+import {MatCheckboxModule} from "@angular/material/checkbox";
+import {MatDatepickerModule} from "@angular/material/datepicker";
+import {MatFormFieldModule} from "@angular/material/form-field";
+import {MatInputModule} from "@angular/material/input";
+import {MatRadioModule} from "@angular/material/radio";
+import {MatSelectModule} from "@angular/material/select";
+import {MatTimepickerModule} from "@angular/material/timepicker";
 import {
   catchError,
   distinctUntilChanged,
@@ -19,7 +28,19 @@ import {
   selector: "ngx-mat-field",
   templateUrl: "./ngx-mat-field.component.html",
   styleUrls: ["./ngx-mat-field.component.scss"],
-  standalone: false
+  standalone: true,
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    MatAutocompleteModule,
+    MatCheckboxModule,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatRadioModule,
+    MatSelectModule,
+    MatTimepickerModule
+  ]
 })
 export class NgxMatFieldComponent implements OnInit, DoCheck, OnDestroy {
   @Input() field: NgxMatField;
@@ -84,6 +105,50 @@ export class NgxMatFieldComponent implements OnInit, DoCheck, OnDestroy {
   getValidatorValue(field: NgxMatField, validatorName: string): any {
     const validatorConfig = field.validators?.find((v: any) => v.validator === validatorName);
     return validatorConfig ? validatorConfig.value : null;
+  }
+
+  getErrorMessages(field: NgxMatField): string[] {
+    if (field.type === NgxFieldTypes.DateRange) {
+      const messages = new Set<string>();
+      [field.name + '-start', field.name + '-end'].forEach(name => {
+        this.collectErrorMessages(field, this.formGroup.get(name)).forEach(message => messages.add(message));
+      });
+      return [...messages];
+    }
+    return this.collectErrorMessages(field, this.formGroup.get(field.name));
+  }
+
+  private collectErrorMessages(field: NgxMatField, control: AbstractControl | null): string[] {
+    const errors = control?.errors;
+    if (!errors) return [];
+    const label = field.label || field.name;
+    const messages: string[] = [];
+    if (errors['required'] || errors['requiredTrue']) {
+      messages.push(`${label} is required.`);
+    }
+    if (errors['email']) {
+      messages.push(`${label} must be a valid email address.`);
+    }
+    if (errors['pattern']) {
+      messages.push(`${label} does not match the allowed format.`);
+    }
+    if (errors['minlength']) {
+      const requiredLength = errors['minlength'].requiredLength ?? this.getValidatorValue(field, 'minLength');
+      messages.push(`${label} must contain at least ${requiredLength} characters.`);
+    }
+    if (errors['maxlength']) {
+      const requiredLength = errors['maxlength'].requiredLength ?? this.getValidatorValue(field, 'maxLength');
+      messages.push(`${label} must not contain more than ${requiredLength} characters.`);
+    }
+    if (errors['min']) {
+      const min = errors['min'].min ?? this.getValidatorValue(field, 'min');
+      messages.push(`${label} must be greater than or equal to ${min}.`);
+    }
+    if (errors['max']) {
+      const max = errors['max'].max ?? this.getValidatorValue(field, 'max');
+      messages.push(`${label} must be less than or equal to ${max}.`);
+    }
+    return messages;
   }
 
   private fillProperties(): void {
