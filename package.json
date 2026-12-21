@@ -1,6 +1,6 @@
 {
   "name": "ngx-mat-form",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "description": "Angular material dynamic forms",
   "repository": {
     "url": "https://github.com/Salromag/ngx-mat-dynamic-form"
@@ -33,24 +33,24 @@
   },
   "private": true,
   "dependencies": {
-    "@angular/animations": "^22.0.2",
-    "@angular/cdk": "^22.0.2",
-    "@angular/common": "^22.0.2",
-    "@angular/compiler": "^22.0.2",
-    "@angular/core": "^22.0.2",
-    "@angular/forms": "^22.0.2",
-    "@angular/material": "^22.0.2",
-    "@angular/platform-browser": "^22.0.2",
-    "@angular/platform-browser-dynamic": "^22.0.2",
-    "@angular/router": "^22.0.2",
+    "@angular/animations": "^22.3.4",
+    "@angular/cdk": "^22.3.4",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/material": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/platform-browser-dynamic": "^22.3.4",
+    "@angular/router": "^22.3.4",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.16.2"
   },
   "devDependencies": {
-    "@angular/build": "^22.0.2",
-    "@angular/cli": "^22.0.2",
-    "@angular/compiler-cli": "^22.0.2",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@types/jasmine": "~5.1.0",
     "jasmine-core": "~5.1.0",
     "karma": "~6.4.0",
@@ -58,7 +58,7 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
-    "ng-packagr": "^22.0.0",
+    "ng-packagr": "^22.3.0",
     "prettier": "^3.4.2",
     "typescript": "~6.0.0"
   }
