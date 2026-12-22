@@ -6,6 +6,17 @@ You can render forms dynamically by passing a schema that defines the fields, th
 
 ---
 
+## Changes in 6.2.0
+
+This minor release adds dependent (conditional) fields. Fields without `dependsOn` are always visible, so existing schemas keep working unchanged.
+
+- A field can declare `dependsOn: { field: 'accountType', value: 'business' }` to be shown only while the field named `accountType` has the value `'business'`.
+- While the condition is not met, the field is not rendered, its control(s) are disabled and cleared, and it does not affect validation or appear in `form.value`, emitted values or persisted values.
+- `dependsOn` also accepts an array of conditions; all of them must match (AND).
+- Use `component.isFieldVisible(field)` to query the current visibility. See [Dependent fields](#dependent-fields) for the comparison rules and a full example.
+
+See the [CHANGELOG](https://github.com/Salromag/ngx-mat-dynamic-form/blob/main/CHANGELOG.md) for the full list.
+
 ## Changes in 6.1.0
 
 This minor release focuses on robustness. The schema format, component selectors and event payloads are unchanged.
@@ -58,6 +69,7 @@ Run `npm run test:regression` from the repository root to build the library and 
 
 | NgxMatForm Version | Angular Version | Angular Material Version | Node Version |
 |--------------------|-----------------|--------------------------|--------------|
+| `6.2.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `6.1.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `6.0.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
 | `5.0.0`            | `22.x`          | `22.x`                   | `^22.22.3`, `^24.15.0` or `>=26.0.0` |
@@ -212,6 +224,7 @@ Defines the configuration for dynamic forms.
 | `retrieveOptionsUrl` | `string` | API URL for autocomplete | `'https://api.example.com'` |
 | `retrieveOptions` | `object` | Async autocomplete configuration | See below |
 | `validators` | `Array<object>` | Validation rules | See below |
+| `dependsOn` | `NgxMatFieldDependency \| NgxMatFieldDependency[]` | Shows the field only while the referenced field matches the value. See [Dependent fields](#dependent-fields). | `{ field: 'accountType', value: 'business' }` |
 
 Example `retrieveOptions`:
 ```typescript
@@ -230,6 +243,43 @@ validators: [
   { validator: 'minLength', value: 2 }
 ]
 ```
+
+### Dependent fields
+
+Set `dependsOn` on a field to show it only while another field of the schema has a concrete value.
+`field` is the `name` of the controlling field. Pass an array to require every condition (AND).
+
+```typescript
+{
+  id: 'company-field',
+  name: 'company',
+  label: 'Company',
+  type: NgxFieldTypes.Text,
+  appearance: NgxMatFieldAppearance.Outline,
+  dependsOn: [
+    { field: 'accountType', value: 'business' },
+    { field: 'country', value: 'ES' }
+  ],
+  validators: [{ validator: 'required', value: true }]
+}
+```
+
+How the controlling value is compared with `value`:
+
+| Controlling value | Condition matches when |
+|-------------------|------------------------|
+| Primitive | `Object.is(actual, expected)` is true; types must match (`1` does not match `'1'`). |
+| `Date` | Both values are dates with the same timestamp. |
+| Object (for example an autocomplete option) | Both are plain objects with the same keys and recursively equal values. |
+| Array (`isSelectMultiple`) | The array equals `value` when `value` is an array; otherwise the array contains `value`. |
+
+Visibility rules:
+
+- An unmet condition means the field is not rendered. Its control or controls are disabled and cleared; a date range clears `name`, `name-start` and `name-end`.
+- Hidden fields do not take part in validation and are absent from `form.value`, the values emitted by `onSubmit`, `onFormChanges` and `onReset`, and the values saved in session storage.
+- Visibility is recalculated immediately when a controlling value changes, and during change detection for schema mutations or values set with `emitEvent: false`.
+- A field that is shown again starts with an empty value. Dependencies on a field that is not in the schema never match.
+- A field without `dependsOn` is always visible. `dependsOn` is a visibility condition, not an Angular validator: it does not change the validity of the controlling field.
 
 ## 🧰 `NgxMatFormService`
 

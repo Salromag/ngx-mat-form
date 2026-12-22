@@ -2,12 +2,26 @@ import {NgxFieldTypes} from "../enums/ngx-mat-field-types.enum";
 import {NgxMatFieldAppearance} from "../enums/ngx-mat-field-appeareance.enum";
 import {Observable} from "rxjs";
 
+/**
+ * Condition that makes a field visible only while another field has a concrete value.
+ * `field` is the `name` of the field that controls visibility.
+ */
+export interface NgxMatFieldDependency {
+  field: string;
+  value: any;
+}
+
 export class NgxMatField {
   public id: string;
   public name: string;
   public label: string
   public type: NgxFieldTypes;
   public validators?: { validator: string, value: any }[];
+  /**
+   * Hides the field until every condition matches. A single condition or an array
+   * of conditions (combined with AND) can be used.
+   */
+  public dependsOn?: NgxMatFieldDependency | NgxMatFieldDependency[];
   public appearance: NgxMatFieldAppearance;
   public placeholder?: string;
   public hint?: {
@@ -54,7 +68,8 @@ export class NgxMatField {
       async?: boolean,
       characters?: number
       responseProperty?: string,
-    }) {
+    },
+    dependsOn?: NgxMatFieldDependency | NgxMatFieldDependency[]) {
     this.id = id;
     this.name = name;
     this.label = label;
@@ -72,5 +87,6 @@ export class NgxMatField {
     this.filteredOptions = filteredOptions;
     this.retrieveOptionsUrl = retrieveOptionsUrl;
     this.retrieveOptions = retrieveOptions;
+    this.dependsOn = dependsOn;
   }
 }

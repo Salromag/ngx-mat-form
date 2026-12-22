@@ -332,3 +332,284 @@ test('validation messages cover required checkboxes and date ranges', () => {
   assert.deepEqual(period.getErrorMessages(period.field), []);
   period.ngOnDestroy();
 });
+
+test('dependent fields stay hidden, disabled and excluded until their condition matches', () => {
+  const component = form([
+    {name: 'accountType', type: 'select'},
+    {
+      name: 'companyName', type: 'text', validators: required,
+      dependsOn: {field: 'accountType', value: 'business'}
+    }
+  ]);
+  const [typeField, companyField] = component.ngxMatFormSchema.fields;
+  const company = component.form.get('companyName');
+  assert.equal(component.isFieldVisible(typeField), true);
+  assert.equal(component.isFieldVisible(companyField), false);
+  assert.equal(company.disabled, true);
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(component.form.value, {accountType: null});
+
+  component.form.get('accountType').setValue('business');
+  assert.equal(component.isFieldVisible(companyField), true);
+  assert.equal(company.enabled, true);
+  assert.equal(component.form.invalid, true);
+  assert.equal(company.hasError('required'), true);
+  assert.deepEqual(component.form.value, {accountType: 'business', companyName: null});
+
+  let submitted;
+  component.onSubmit.subscribe(value => submitted = value);
+  component.form.get('companyName').setValue('ACME');
+  assert.equal(component.form.valid, true);
+  component.submit();
+  assert.deepEqual(submitted, {accountType: 'business', companyName: 'ACME'});
+  component.ngOnDestroy();
+});
+
+test('hiding a dependent field clears its value and updates validation and emitted values immediately', () => {
+  const component = form([
+    {name: 'accountType', type: 'select'},
+    {
+      name: 'companyName', type: 'text', validators: required,
+      dependsOn: {field: 'accountType', value: 'business'}
+    }
+  ]);
+  const company = component.form.get('companyName');
+  const changes = [];
+  component.onFormChanges.subscribe(value => changes.push(value));
+
+  component.form.patchValue({accountType: 'business', companyName: 'ACME'});
+  assert.deepEqual(changes.at(-1), {accountType: 'business', companyName: 'ACME'});
+  assert.equal(component.form.valid, true);
+
+  component.form.get('accountType').setValue('personal');
+  assert.equal(component.isFieldVisible(component.ngxMatFormSchema.fields[1]), false);
+  assert.equal(company.disabled, true);
+  assert.equal(company.value, null);
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(changes.at(-1), {accountType: 'personal'});
+  assert.deepEqual(component.form.value, {accountType: 'personal'});
+
+  // Showing the field again starts from a clean value.
+  component.form.get('accountType').setValue('business');
+  assert.equal(company.enabled, true);
+  assert.equal(company.value, null);
+  assert.equal(component.form.invalid, true);
+  assert.deepEqual(changes.at(-1), {accountType: 'business', companyName: null});
+  component.ngOnDestroy();
+});
+
+test('every dependency must match and arrays match by containing or equalling the expected value', () => {
+  const component = form([
+    {name: 'kind', type: 'select'},
+    {name: 'tags', type: 'select', isSelectMultiple: true},
+    {
+      name: 'extra', type: 'text',
+      dependsOn: [{field: 'kind', value: 'a'}, {field: 'tags', value: 'x'}]
+    },
+    {
+      name: 'tagPair', type: 'text',
+      dependsOn: {field: 'tags', value: ['x', 'y']}
+    },
+    {name: 'ghost', type: 'text', dependsOn: {field: 'missing', value: null}}
+  ]);
+  const [, , extraField, tagPairField, ghostField] = component.ngxMatFormSchema.fields;
+  assert.equal(component.isFieldVisible(extraField), false);
+  assert.equal(component.isFieldVisible(tagPairField), false);
+  assert.equal(component.isFieldVisible(ghostField), false);
+  assert.equal(component.form.get('ghost').disabled, true);
+
+  component.form.patchValue({kind: 'a'});
+  assert.equal(component.isFieldVisible(extraField), false);
+  component.form.patchValue({tags: ['x', 'y']});
+  assert.equal(component.isFieldVisible(extraField), true);
+  assert.equal(component.isFieldVisible(tagPairField), true);
+  assert.equal(component.form.get('extra').enabled, true);
+  assert.equal(component.form.get('tagPair').enabled, true);
+
+  component.form.patchValue({tags: ['y', 'x']});
+  assert.equal(component.isFieldVisible(tagPairField), false);
+  assert.equal(component.isFieldVisible(extraField), true);
+  component.form.patchValue({kind: 'b'});
+  assert.equal(component.isFieldVisible(extraField), false);
+  component.ngOnDestroy();
+});
+
+test('dependent conditions compare dates and object options by value', () => {
+  const component = form([
+    {name: 'plan', type: 'autocomplete'},
+    {name: 'day', type: 'date'},
+    {
+      name: 'details', type: 'text',
+      dependsOn: [
+        {field: 'plan', value: {id: 1, label: 'Business'}},
+        {field: 'day', value: new Date(2026, 0, 1)}
+      ]
+    }
+  ]);
+  const detailsField = component.ngxMatFormSchema.fields[2];
+  component.form.get('plan').setValue({label: 'Business', id: 1});
+  assert.equal(component.isFieldVisible(detailsField), false);
+  component.form.get('plan').setValue({id: 1, label: 'Personal'});
+  assert.equal(component.isFieldVisible(detailsField), false);
+
+  component.form.get('plan').setValue({label: 'Business', id: 1});
+  component.form.get('day').setValue(new Date(2026, 0, 1));
+  assert.equal(component.isFieldVisible(detailsField), true);
+  assert.equal(component.form.get('details').enabled, true);
+  component.form.get('day').setValue(new Date(2026, 0, 2));
+  assert.equal(component.isFieldVisible(detailsField), false);
+  component.ngOnDestroy();
+});
+
+test('hiding a controlling field cascades through its dependents', () => {
+  const component = form([
+    {name: 'kind', type: 'select'},
+    {name: 'reference', type: 'text', dependsOn: {field: 'kind', value: 'range'}},
+    {name: 'reason', type: 'text', validators: required, dependsOn: {field: 'reference', value: 'R1'}}
+  ]);
+  const reference = component.form.get('reference');
+  const reason = component.form.get('reason');
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(Object.keys(component.form.value), ['kind']);
+
+  component.form.get('kind').setValue('range');
+  assert.equal(reference.enabled, true);
+  assert.equal(reason.disabled, true);
+  assert.equal(component.form.valid, true);
+
+  component.form.patchValue({reference: 'R1', reason: 'because'});
+  assert.equal(reason.enabled, true);
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(component.form.value, {kind: 'range', reference: 'R1', reason: 'because'});
+
+  component.form.get('kind').setValue('none');
+  assert.equal(reference.disabled, true);
+  assert.equal(reference.value, null);
+  assert.equal(reason.disabled, true);
+  assert.equal(reason.value, null);
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(Object.keys(component.form.value), ['kind']);
+  component.ngOnDestroy();
+});
+
+test('dependent date ranges release every control when hidden', () => {
+  const component = form([
+    {name: 'kind', type: 'select'},
+    {
+      name: 'period', type: 'daterange', validators: required,
+      dependsOn: {field: 'kind', value: 'range'}
+    }
+  ]);
+  const start = component.form.get('period-start');
+  const end = component.form.get('period-end');
+  assert.equal(start.disabled, true);
+  assert.equal(end.disabled, true);
+  assert.deepEqual(Object.keys(component.form.value), ['kind']);
+  assert.equal(component.form.valid, true);
+
+  component.form.get('kind').setValue('range');
+  assert.equal(start.enabled, true);
+  assert.equal(end.enabled, true);
+  assert.equal(component.form.invalid, true);
+  component.form.patchValue({'period-start': new Date(2026, 0, 1), 'period-end': new Date(2026, 0, 2)});
+  assert.equal(component.form.valid, true);
+  assert.deepEqual(Object.keys(component.form.value),
+    ['kind', 'period', 'period-start', 'period-end']);
+
+  component.form.get('kind').setValue('none');
+  assert.equal(start.disabled, true);
+  assert.equal(end.disabled, true);
+  assert.equal(start.value, null);
+  assert.equal(end.value, null);
+  assert.deepEqual(Object.keys(component.form.value), ['kind']);
+  assert.equal(component.form.valid, true);
+  component.ngOnDestroy();
+});
+
+test('schema changes to a dependency update visibility without recreating retained controls', () => {
+  const kind = {name: 'kind', type: 'select'};
+  const detail = {name: 'detail', type: 'text', validators: required};
+  const component = form([kind, detail]);
+  const detailControl = component.form.get('detail');
+  assert.equal(detailControl.enabled, true);
+
+  service.setProperty('detail', 'dependsOn', {field: 'kind', value: 'x'}, component.ngxMatFormSchema);
+  component.ngDoCheck();
+  assert.equal(component.form.get('detail'), detailControl);
+  assert.equal(detailControl.disabled, true);
+  assert.equal(component.form.valid, true);
+
+  // Mutating the condition in place is picked up by change detection.
+  detail.dependsOn.value = 'y';
+  component.ngDoCheck();
+  assert.equal(detailControl.disabled, true);
+  component.form.get('kind').setValue('y');
+  assert.equal(detailControl.enabled, true);
+  assert.equal(detailControl.hasError('required'), true);
+
+  detail.dependsOn = [{field: 'kind', value: 'y'}, {field: 'kind', value: 'z'}];
+  component.ngDoCheck();
+  assert.equal(component.form.get('detail'), detailControl);
+  assert.equal(detailControl.disabled, true);
+
+  delete detail.dependsOn;
+  component.ngDoCheck();
+  assert.equal(component.form.get('detail'), detailControl);
+  assert.equal(detailControl.enabled, true);
+  component.ngOnDestroy();
+});
+
+test('dependent fields reset properly and clear hides them again', () => {
+  const component = form([
+    {name: 'accountType', type: 'select'},
+    {
+      name: 'companyName', type: 'text', validators: required,
+      dependsOn: {field: 'accountType', value: 'business'}
+    }
+  ]);
+  component.form.patchValue({accountType: 'business', companyName: 'ACME'});
+  let reset;
+  component.onReset.subscribe(value => reset = value);
+  component.clear();
+  assert.equal(component.form.get('companyName').disabled, true);
+  assert.equal(component.form.get('companyName').value, null);
+  assert.deepEqual(reset, {accountType: null});
+  assert.deepEqual(component.form.value, {accountType: null});
+  assert.equal(component.form.valid, true);
+  component.ngOnDestroy();
+});
+
+test('restoring a form enables dependent fields whose condition matches and drops hidden values', () => {
+  const storage = mockSessionStorage();
+  const fields = [
+    {name: 'accountType', type: 'select'},
+    {
+      name: 'companyName', type: 'text', validators: required,
+      dependsOn: {field: 'accountType', value: 'business'}
+    }
+  ];
+  try {
+    storage.values.set('dependent-match', JSON.stringify({accountType: 'business', companyName: 'ACME'}));
+    const matching = form(fields);
+    matching.ngxMatFormSchema.restoreForm = true;
+    matching.ngxMatFormSchema.storeKey = 'dependent-match';
+    matching.restoreFormValues();
+    assert.equal(matching.form.get('companyName').enabled, true);
+    assert.equal(matching.form.get('companyName').value, 'ACME');
+    assert.equal(matching.form.valid, true);
+    matching.ngOnDestroy();
+
+    storage.values.set('dependent-mismatch', JSON.stringify({accountType: 'personal', companyName: 'ACME'}));
+    const mismatching = form(fields);
+    mismatching.ngxMatFormSchema.restoreForm = true;
+    mismatching.ngxMatFormSchema.storeKey = 'dependent-mismatch';
+    mismatching.restoreFormValues();
+    assert.equal(mismatching.form.get('companyName').disabled, true);
+    assert.equal(mismatching.form.get('companyName').value, null);
+    assert.deepEqual(mismatching.form.value, {accountType: 'personal'});
+    assert.equal(mismatching.form.valid, true);
+    mismatching.ngOnDestroy();
+  } finally {
+    storage.restore();
+  }
+});

@@ -3,9 +3,11 @@
 
   <div class="ngx-mat-dynamic-form" [style.gridTemplateColumns]="getGridTemplate()">
     @for (field of ngxMatFormSchema.fields; track field.id) {
-      <div class="ngx-mat-field">
-        <ngx-mat-field [field]="field" [formGroup]="form"></ngx-mat-field>
-      </div>
+      @if (isFieldVisible(field)) {
+        <div class="ngx-mat-field">
+          <ngx-mat-field [field]="field" [formGroup]="form"></ngx-mat-field>
+        </div>
+      }
     }
   </div>
 
@@ -35,5 +37,4 @@
   </div>
 
 </form>
-
 

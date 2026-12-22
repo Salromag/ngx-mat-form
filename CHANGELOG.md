@@ -3,6 +3,29 @@
 All notable changes to this project are documented in this file.
 The project follows [Semantic Versioning](https://semver.org/).
 
+## [6.2.0] - 2026-12-22
+
+This minor release adds dependent (conditional) fields. It is backwards compatible: fields without `dependsOn` are always visible and existing schemas keep working unchanged.
+
+### Added
+
+- `NgxMatField.dependsOn`, a condition (or AND-combined array of conditions) that shows a field only while another field of the schema has a concrete value. Each `NgxMatFieldDependency` is `{ field: string, value: any }`, where `field` is the `name` of the controlling field.
+- `NgxMatFieldDependency` interface exported from the public API.
+- `NgxMatFormComponent.isFieldVisible(field)` to query whether a field is currently visible.
+- Dependency matching for primitives, dates, plain objects (for example autocomplete options) and arrays: a multi-select value matches when it equals the expected array or contains the expected value.
+- Regression tests covering hidden-field validation and values, event payloads, reset/restore, date ranges, chained dependencies and schema mutations.
+
+### Changed
+
+- Fields whose dependencies are not met are no longer rendered. Their controls are disabled and cleared, so they do not affect validation or appear in `form.value`, emitted values or persisted form values.
+- A field that becomes visible again starts with an empty value. A field that depends on a field missing from the schema stays hidden.
+- Visibility is recalculated synchronously on value changes and during change detection, including schema mutations and values set with `emitEvent: false`.
+
+### Upgrade notes
+
+- No migration is required. If a dependency controls a field that holds data you need to keep while it is hidden, copy that value before the controlling field changes: hidden values are cleared by design.
+- `dependsOn` is a visibility condition, not an Angular validator. It does not change the validity of the controlling field.
+
 ## [6.1.0] - 2026-12-21
 
 This minor release focuses on robustness. The schema format, component selectors and event payloads are unchanged.
